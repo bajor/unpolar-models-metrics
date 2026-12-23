@@ -1,0 +1,276 @@
+/* Ink-on-paper editorial stylesheet aligned with unpolar-performance */
+:root {
+  --ink: #1c1b19;
+  --muted: #65615a;
+  --faint: #9f9a91;
+  --rule: #e2dfd8;
+  --wash: #f6f5f2;
+  --paper: #ffffff;
+  --accent-bg: #1c1b19;
+  --accent-fg: #ffffff;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); scroll-behavior: smooth; }
+body {
+  margin: 0 auto;
+  max-width: 58rem;
+  padding: 1.8rem 1.25rem 4.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Charter, Georgia, 'Times New Roman', serif;
+  font-size: 1.03rem;
+  line-height: 1.62;
+}
+header.site {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 0.55rem;
+  margin-bottom: 1.2rem;
+}
+header.site .dot {
+  display: inline-block;
+  width: 0.52rem;
+  height: 0.52rem;
+  border-radius: 50%;
+  background: var(--ink);
+  margin-right: 0.45rem;
+  vertical-align: middle;
+}
+header.site a { color: var(--muted); text-decoration: none; }
+header.site a:hover { color: var(--ink); text-decoration: underline; }
+h1 {
+  font-size: 1.95rem;
+  font-weight: 600;
+  line-height: 1.22;
+  margin: 0 0 0.45rem;
+}
+.meta {
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 1.4rem;
+}
+nav.toc {
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.82rem;
+  color: var(--muted);
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  padding: 0.55rem 0;
+  margin: 0 0 1.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+}
+nav.toc strong { color: var(--ink); }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover { color: var(--ink); text-decoration: underline; }
+
+h2 {
+  font-size: 1.35rem;
+  font-weight: 600;
+  margin: 2.5rem 0 0.7rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+h3 {
+  font-size: 1.08rem;
+  font-weight: 600;
+  margin: 1.55rem 0 0.45rem;
+}
+p { margin: 0 0 0.85rem; }
+ul, ol { margin: 0 0 1rem; padding-left: 1.5rem; }
+li { margin-bottom: 0.35rem; }
+a { color: var(--ink); }
+code {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.82em;
+  background: var(--wash);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  padding: 0.05em 0.28em;
+}
+pre {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.8em;
+  background: var(--wash);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.75rem 0.95rem;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+
+.box {
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  padding: 0.9rem 1.1rem;
+  margin: 1.1rem 0 1.4rem;
+  background: var(--paper);
+}
+.box.subtle {
+  border: 1px solid var(--rule);
+  background: var(--wash);
+}
+.box > :last-child { margin-bottom: 0; }
+.label {
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.73rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: 0.8rem;
+  margin: 1.1rem 0 1.5rem;
+}
+.kpi {
+  border: 1px solid var(--rule);
+  background: var(--wash);
+  border-radius: 4px;
+  padding: 0.75rem 0.9rem;
+}
+.kpi .kpi-label {
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.kpi .kpi-val {
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0.2rem 0 0.15rem;
+}
+.kpi .kpi-sub {
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.tag {
+  display: inline-block;
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.7rem;
+  font-weight: 600;
+  border: 1px solid var(--muted);
+  border-radius: 3px;
+  padding: 0.02em 0.38em;
+  color: var(--muted);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.tag.pass {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+.tag.fail {
+  border-color: var(--ink);
+  border-style: dashed;
+  color: var(--ink);
+  background: var(--wash);
+}
+.tag.ref {
+  border-color: var(--faint);
+  color: var(--muted);
+}
+
+.scroll { overflow-x: auto; margin: 0.8rem 0 1.3rem; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+}
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.45rem 0.55rem 0.45rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1.5px solid var(--ink);
+}
+td.num, th.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+tr.highlight td {
+  background: var(--wash);
+  font-weight: 600;
+}
+tr.ref-row td {
+  color: var(--muted);
+  font-style: italic;
+}
+
+figure.chart {
+  margin: 1.2rem 0 1.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.85rem 0.95rem 0.65rem;
+  background: var(--paper);
+}
+figure.chart svg { display: block; width: 100%; height: auto; }
+figure.chart figcaption {
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.79rem;
+  color: var(--muted);
+  margin-top: 0.5rem;
+}
+svg text {
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 11.5px;
+  fill: var(--ink);
+}
+svg text.muted { fill: var(--muted); font-size: 10.5px; }
+svg text.title { font-weight: 700; font-size: 12.5px; }
+
+.quote-cell {
+  max-width: 26rem;
+  font-family: Charter, Georgia, serif;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.sources {
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+footer.site {
+  margin-top: 3rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--rule);
+  font-family: -apple-system, 'Helvetica Neue', Helvetica, sans-serif;
+  font-size: 0.78rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+@media print {
+  body { max-width: none; font-size: 10pt; }
+  nav.toc { display: none; }
+  figure.chart, table, .box { break-inside: avoid-page; }
+  h2, h3 { break-after: avoid-page; }
+}

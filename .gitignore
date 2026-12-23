@@ -1,0 +1,10 @@
+# R1 Decision Models & Engine Metrics
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+*.gguf
+*.bin
+*.safetensors
+engine/bin/
+tmp/
