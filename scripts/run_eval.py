@@ -30,15 +30,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, "/Users/m/repos/current/basal")
+sys.path.insert(0, os.environ.get("UNPOLAR_BASAL_REPO", "/Users/m/repos/current/basal"))
 
 from transformers import AutoTokenizer  # noqa: E402
 from basal import prompt as basal_prompt  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-BUILD_ROOT = Path("/Volumes/Vimap H3 t7/apple-development/builds/unpolar-models-metrics")
-SPIKE_ROOT = Path("/Volumes/Vimap H3 t7/apple-development/projects/unpolar-decision-runtime")
-AI_MODELS = Path("/Volumes/Vimap H3 t7/ai/models/basal")
+BUILD_ROOT = Path(os.environ.get("UNPOLAR_BENCH_BUILD_ROOT", "/Volumes/Vimap H3 t7/apple-development/builds/unpolar-models-metrics"))
+SPIKE_ROOT = Path(os.environ.get("UNPOLAR_SPIKE_ROOT", "/Volumes/Vimap H3 t7/apple-development/projects/unpolar-decision-runtime"))
+AI_MODELS = Path(os.environ.get("UNPOLAR_AI_MODELS_ROOT", "/Volumes/Vimap H3 t7/ai/models/basal"))
 
 BIN_METAL = BUILD_ROOT / "bin" / "r1_eval_metal"
 BIN_CPU = BUILD_ROOT / "bin" / "r1_eval_cpu"
