@@ -4,8 +4,9 @@ Evaluation of **`unpolar` R1** on-device decision models (`basal-omni-pico Q8_0`
 
 ## Published Report
 
-Open [`index.html`](index.html) (or GitHub Pages once enabled on `main`).
-Raw structured metrics live in [`results/metrics.json`](results/metrics.json).
+- Live GitHub Pages report: <https://bajor.github.io/unpolar-models-metrics/>
+- Local HTML entry point: [`index.html`](index.html)
+- Raw structured metrics: [`results/metrics.json`](results/metrics.json)
 
 ## Layout
 
