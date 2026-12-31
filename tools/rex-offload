@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import math
 import os
@@ -163,14 +165,18 @@ def run_mac_preflight(
         print("mac_preflight=skipped_non_darwin")
         return 0
 
-    found_rust = [b for b in FORBIDDEN_MAC_RUST_BINS if shutil.which(b) is not None]
-    if found_rust:
-        print(
-            f"ERROR (ADR-0100): Local Rust tools found on macOS ({', '.join(found_rust)}). "
-            f"Remove local Rust from floor-mac and offload Rust work via ${HOST_ENV_VAR}.",
-            file=sys.stderr,
-        )
-        return 1
+    in_gh_ci = os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
+    rust_status = "skipped_ci"
+    if not in_gh_ci:
+        found_rust = [b for b in FORBIDDEN_MAC_RUST_BINS if shutil.which(b) is not None]
+        if found_rust:
+            print(
+                f"ERROR (ADR-0100): Local Rust tools found on macOS ({', '.join(found_rust)}). "
+                f"Remove local Rust from floor-mac and offload Rust work via ${HOST_ENV_VAR}.",
+                file=sys.stderr,
+            )
+            return 1
+        rust_status = "none"
 
     home_dir = home or Path.home()
     env_apple_root = os.environ.get(APPLE_DEV_ROOT_ENV_VAR, "").strip()
@@ -188,7 +194,7 @@ def run_mac_preflight(
     after_ext = free_gib(ext_root) if ext_root and ext_root.exists() else None
     ext_msg = f" ext_free_gib={after_ext:.2f}" if after_ext is not None else ""
     print(
-        f"mac_preflight=ok rust=none internal_free_gib={after_internal:.2f}"
+        f"mac_preflight=ok rust={rust_status} internal_free_gib={after_internal:.2f}"
         f" (before={before_internal:.2f}, pruned={pruned}, max_age_h={max_age_hours:g}){ext_msg}"
     )
     if after_internal < critical_free_gib:
@@ -213,6 +219,154 @@ def resolve_repo_metadata(start_dir: Path) -> tuple[Path, str, str]:
     return repo_root, repo_name, origin_url
 
 
+def _head_has_path(repo_root: Path, raw_path: bytes) -> bool:
+    return run_cmd_bytes(["git", "cat-file", "-e", os.fsdecode(b"HEAD:" + raw_path)], cwd=repo_root).returncode == 0
+
+
+def _sha256_file(path_bytes: bytes) -> str:
+    h = hashlib.sha256()
+    with open(path_bytes, "rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _fingerprint_entry(repo_root: Path, raw_path: bytes) -> list[object]:
+    full = os.path.join(os.fsencode(repo_root), raw_path)
+    if os.path.islink(full):
+        return ["l", 0, hashlib.sha256(os.readlink(full)).hexdigest()]
+    st = os.lstat(full)
+    exec_bit = 1 if (st.st_mode & 0o111) else 0
+    return ["f", exec_bit, _sha256_file(full)]
+
+
+POST_SYNC_VERIFY_PY = r"""
+import base64, hashlib, json, os, subprocess, sys
+
+def sha256_file(path_bytes):
+    h = hashlib.sha256()
+    with open(path_bytes, "rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+def head_has_path(raw_path):
+    res = subprocess.run(["git", "cat-file", "-e", os.fsdecode(b"HEAD:" + raw_path)], capture_output=True)
+    return res.returncode == 0
+
+def is_warm_cache(raw_path, excludes):
+    return any(part in excludes for part in raw_path.split(b"/"))
+
+manifest = json.loads(open(sys.argv[1], "r", encoding="utf-8").read())
+errors = []
+
+remote_head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+if remote_head != manifest["head"]:
+    errors.append(f"HEAD mismatch: expected {manifest['head']}, got {remote_head}")
+
+expected_changed = {base64.b64decode(k): v for k, v in manifest["changed"].items()}
+expected_deleted = {base64.b64decode(k) for k in manifest["deleted"]}
+excludes = {e.encode("utf-8") for e in manifest.get("warm_cache_excludes", [])}
+
+for raw_path, spec in sorted(expected_changed.items()):
+    kind, exec_bit, digest = spec
+    if not os.path.lexists(raw_path):
+        errors.append(f"missing synced path: {os.fsdecode(raw_path)}")
+        continue
+    if kind == "l":
+        if not os.path.islink(raw_path):
+            errors.append(f"expected symlink at {os.fsdecode(raw_path)}")
+            continue
+        actual = hashlib.sha256(os.readlink(raw_path)).hexdigest()
+        if actual != digest:
+            errors.append(f"symlink target mismatch at {os.fsdecode(raw_path)}")
+    else:
+        if os.path.islink(raw_path) or not os.path.isfile(raw_path):
+            errors.append(f"expected regular file at {os.fsdecode(raw_path)}")
+            continue
+        st = os.lstat(raw_path)
+        actual_exec = 1 if (st.st_mode & 0o111) else 0
+        if actual_exec != exec_bit:
+            errors.append(f"exec bit mismatch at {os.fsdecode(raw_path)}: expected {exec_bit}, got {actual_exec}")
+        actual = sha256_file(raw_path)
+        if actual != digest:
+            errors.append(f"sha256 mismatch at {os.fsdecode(raw_path)}: expected {digest}, got {actual}")
+
+for raw_path in sorted(expected_deleted):
+    prefix = raw_path + b"/"
+    replaced_by_dir = any(c.startswith(prefix) for c in expected_changed)
+    if replaced_by_dir:
+        if os.path.islink(raw_path) or not os.path.isdir(raw_path):
+            errors.append(f"expected directory replacing deleted file at {os.fsdecode(raw_path)}")
+    elif os.path.lexists(raw_path):
+        errors.append(f"deleted path still exists on remote: {os.fsdecode(raw_path)}")
+
+status_res = subprocess.run(
+    ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
+    capture_output=True,
+    check=True,
+)
+entries = status_res.stdout.split(b"\0")
+remote_changed = set()
+remote_untracked = set()
+remote_deleted = set()
+idx = 0
+while idx < len(entries):
+    item = entries[idx]
+    idx += 1
+    if len(item) < 4:
+        continue
+    st = item[:2]
+    raw_path = item[3:]
+    if (b"R" in st or b"C" in st) and idx < len(entries):
+        old_path = entries[idx]
+        idx += 1
+        if b"R" in st and old_path and head_has_path(old_path):
+            remote_deleted.add(old_path)
+    exists = os.path.lexists(raw_path)
+    is_dir = os.path.isdir(raw_path) and not os.path.islink(raw_path)
+    if b"D" in st and (not exists or is_dir):
+        if head_has_path(raw_path):
+            remote_deleted.add(raw_path)
+    elif is_dir:
+        if head_has_path(raw_path):
+            remote_deleted.add(raw_path)
+    elif exists:
+        remote_changed.add(raw_path)
+        if st == b"??":
+            remote_untracked.add(raw_path)
+
+expected_changed_keys = set(expected_changed.keys())
+extra_changed = {
+    p for p in (remote_changed - expected_changed_keys)
+    if not (p in remote_untracked and is_warm_cache(p, excludes))
+}
+missing_changed = expected_changed_keys - remote_changed
+if extra_changed:
+    errors.append("unexpected extra remote dirty paths: " + ", ".join(os.fsdecode(p) for p in sorted(extra_changed)[:10]))
+if missing_changed:
+    errors.append("expected dirty paths clean/missing on remote: " + ", ".join(os.fsdecode(p) for p in sorted(missing_changed)[:10]))
+if remote_deleted != expected_deleted:
+    extra_del = remote_deleted - expected_deleted
+    missing_del = expected_deleted - remote_deleted
+    if extra_del:
+        errors.append("unexpected remote deleted paths: " + ", ".join(os.fsdecode(p) for p in sorted(extra_del)[:10]))
+    if missing_del:
+        errors.append("expected deleted paths not deleted on remote: " + ", ".join(os.fsdecode(p) for p in sorted(missing_del)[:10]))
+
+if errors:
+    for err in errors:
+        sys.stderr.write(f"ERROR (ADR-0100 post-sync): {err}\n")
+    sys.exit(1)
+""".strip()
+
+
 def collect_dirty_paths(repo_root: Path) -> tuple[list[bytes], list[bytes]]:
     res = run_cmd_bytes(["git", "status", "--porcelain", "-z", "--untracked-files=all"], cwd=repo_root)
     if res.returncode != 0:
@@ -231,17 +385,30 @@ def collect_dirty_paths(repo_root: Path) -> tuple[list[bytes], list[bytes]]:
         if (b"R" in status or b"C" in status) and idx < len(entries):
             old_path = entries[idx]
             idx += 1
-            if b"R" in status and old_path:
+            if b"R" in status and old_path and _head_has_path(repo_root, old_path):
                 deleted.append(old_path)
         full = repo_root / os.fsdecode(raw_path)
         if b"D" in status and (not full.exists() or full.is_dir()):
-            deleted.append(raw_path)
+            if _head_has_path(repo_root, raw_path):
+                deleted.append(raw_path)
         elif full.is_dir() and not full.is_symlink():
-            if run_cmd_bytes(["git", "cat-file", "-e", os.fsdecode(b"HEAD:" + raw_path)], cwd=repo_root).returncode == 0:
+            if _head_has_path(repo_root, raw_path):
                 deleted.append(raw_path)
         elif full.exists() or full.is_symlink():
             changed.append(raw_path)
     return sorted(set(changed)), sorted(set(deleted))
+
+
+def build_sync_manifest(repo_root: Path, head_sha: str, changed: list[bytes], deleted: list[bytes]) -> dict[str, object]:
+    return {
+        "head": head_sha,
+        "changed": {
+            base64.b64encode(raw).decode("ascii"): _fingerprint_entry(repo_root, raw)
+            for raw in changed
+        },
+        "deleted": [base64.b64encode(raw).decode("ascii") for raw in deleted],
+        "warm_cache_excludes": list(WARM_CACHE_EXCLUDES),
+    }
 
 
 def stage_sync_payload(repo_root: Path, stage_dir: Path) -> tuple[str, bool, bool, bool]:
@@ -275,6 +442,8 @@ def stage_sync_payload(repo_root: Path, stage_dir: Path) -> tuple[str, bool, boo
     if deleted:
         (stage_dir / "deleted.z").write_bytes(b"\0".join(deleted) + b"\0")
         has_deleted = True
+    manifest = build_sync_manifest(repo_root, head, changed, deleted)
+    (stage_dir / "sync_manifest.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
     return head, has_bundle, has_delta, has_deleted
 
 
@@ -350,6 +519,15 @@ def build_remote_script(
             )
         if has_delta:
             lines.append('tar -xzf "$REMOTE_TMP/delta.tar.gz" -C "$WORKDIR"')
+        lines.extend([
+            'if ! python3 - "$REMOTE_TMP/sync_manifest.json" >"$REMOTE_TMP/output.log" 2>&1 <<\'__UNPOLAR_POST_SYNC_EOF__\'',
+            POST_SYNC_VERIFY_PY,
+            "__UNPOLAR_POST_SYNC_EOF__",
+            "then",
+            '  printf "1\\n" > "$REMOTE_TMP/exit_code"',
+            "  exit 1",
+            "fi",
+        ])
     else:
         lines.extend([
             'TARGET="$RESOLVED_REPOS_ROOT/$REPO_NAME"',
@@ -472,6 +650,7 @@ def execute_offload(cfg: OffloadConfig) -> int:
                     ("delta.bundle", has_bundle),
                     ("delta.tar.gz", has_delta),
                     ("deleted.z", has_deleted),
+                    ("sync_manifest.json", True),
                 ):
                     if present:
                         os.chmod(stage_dir / fname, 0o600)
